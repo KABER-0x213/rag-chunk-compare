@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>分块召回对比报告</title>
+<style>
+  :root {
+    --bg:#0f1115; --panel:#171a21; --line:#262a33; --text:#e6e8ee; --dim:#8b93a7;
+    --accent:#ff8c33; --accent2:#ffb000; --ok:#3ddc97;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif; }
+  .wrap { max-width:1980px; margin:0 auto; padding:28px 20px 90px; }
+  header { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; margin-bottom:6px; }
+  h1 { font-size:21px; margin:0; letter-spacing:.5px; }
+  h1 span { color:var(--accent); }
+  .status { color:var(--dim); font-size:13px; }
+  .badge { color:var(--accent2); border:1px solid #3a3320; border-radius:6px; padding:1px 8px; font-size:11px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px; margin-top:16px; }
+  #meta { color:var(--dim); font-size:13px; margin:18px 0 10px; line-height:1.8; }
+  #meta b { color:var(--text); font-weight:600; }
+  .gridwrap { overflow-x:auto; padding-bottom:8px; }
+  .grid { display:grid; grid-template-columns:repeat(var(--cols), minmax(210px, 1fr));
+          gap:10px; align-items:start; min-width:min-content; }
+  .ghead { border-left:3px solid var(--accent); padding:6px 0 8px 10px; margin-bottom:2px; }
+  .ghead h2 { margin:0 0 4px; font-size:15px; display:inline-block; }
+  .ghead .tag { font-size:11px; color:var(--accent2); border:1px solid #3a3320;
+                border-radius:6px; padding:1px 7px; margin-left:6px; }
+  .ghead .md { color:var(--dim); font-size:11px; line-height:1.55; margin-top:5px; }
+  .ghead .mm { color:var(--dim); font-size:11.5px; margin-top:5px; line-height:1.7; }
+  .ghead .mm b { color:var(--accent2); font-weight:600; }
+  .cell { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:11px 12px; }
+  .cell.empty-cell { background:transparent; border:1px dashed #1e222b; color:#4b5263;
+                     text-align:center; font-size:13px; padding:24px 0; }
+  .cell .hd { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .rank { background:#22262f; color:var(--accent); font-weight:700; font-size:12px;
+          border-radius:6px; padding:2px 8px; }
+  .score { color:var(--ok); font-size:12px; font-weight:600; }
+  .bar { height:4px; background:#22262f; border-radius:3px; overflow:hidden; margin-top:7px; }
+  .bar i { display:block; height:100%; background:linear-gradient(90deg,#ff8c33,#ffb000); }
+  .path { color:var(--dim); font-size:11.5px; word-break:break-all; line-height:1.6; }
+  .path b { color:#aab2c5; font-weight:500; }
+  .cell .body { margin-top:9px; padding-top:9px; border-top:1px dashed var(--line);
+                white-space:pre-wrap; font-size:12.5px; line-height:1.7; color:#d5d9e3;
+                max-height:230px; overflow:auto; }
+  .cell .body.collapsed { max-height:96px; }
+  .acts { margin-top:9px; display:flex; gap:6px; flex-wrap:wrap; }
+  .acts button { background:transparent; color:var(--accent2); border:1px solid var(--line);
+                 border-radius:6px; padding:4px 9px; font-size:11.5px; font-weight:400; cursor:pointer; }
+  .acts button:hover { border-color:var(--accent); }
+  .mtable { border-collapse:collapse; width:100%; font-size:12.5px; }
+  .mtable th, .mtable td { border:1px solid #343b2a; padding:6px 9px; text-align:left; vertical-align:top; }
+  .mtable th { background:#1c1a12; color:var(--accent2); font-weight:600; }
+  .mtable td.n { color:var(--ok); font-weight:600; white-space:nowrap; }
+  .mtable td.sn { white-space:pre-wrap; max-width:340px; color:#b9bfcc; }
+  .diag { margin-top:14px; font-size:13px; line-height:1.85; color:#d5d9e3; }
+  .diag li { margin:5px 0; }
+  .note { margin-top:12px; border-left:3px solid #6a5320; background:#12100a; color:#d8c9a5;
+          border-radius:8px; padding:11px 13px; font-size:12.5px; line-height:1.8; }
+  .note b { color:var(--accent2); }
+  .doc { white-space:pre-wrap; font-size:13px; line-height:1.75; color:#d5d9e3;
+         background:#0b0d12; border:1px solid var(--line); border-radius:8px;
+         padding:14px; margin-top:9px; max-height:52vh; overflow:auto; }
+  .doc mark { background:#4a3a12; color:#ffd479; border-radius:3px; padding:1px 2px; }
+  details summary { cursor:pointer; color:var(--dim); font-size:13px; }
+  details summary:hover { color:var(--accent); }
+  button.ghost { background:transparent; color:var(--dim); border:1px solid var(--line);
+                  border-radius:8px; padding:8px 16px; font-size:12.5px; cursor:pointer; }
+  button.ghost:hover { color:var(--text); border-color:var(--accent); }
+  .rowbtns { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>分块召回对比 <span>· 报告</span></h1>
+    <span class="badge">词法模拟 · 非 bge-m3 向量</span>
+    <span class="status" id="gen"></span>
+  </header>
+  <div id="meta"></div>
+  <div class="gridwrap"><div class="grid" id="grid"></div></div>
+  <div class="panel">
+    <h2 style="margin:0;font-size:16px">对比总表</h2>
+    <div style="overflow-x:auto;margin-top:12px"><table class="mtable" id="mtable"></table></div>
+    <div class="diag"><b>诊断</b><ul id="diag"></ul></div>
+    <div class="rowbtns">
+      <button class="ghost" id="copyMd">复制 Markdown</button>
+    </div>
+  </div>
+</div>
+<script id="result" type="application/json">__RESULT_JSON__</script>
+<script>
+(function () {
+  "use strict";
+  var RESULT;
+  try {
+    RESULT = JSON.parse(document.getElementById("result").textContent);
+  } catch (e) {
+    document.getElementById("meta").textContent = "报告数据解析失败：" + e.message;
+    return;
+  }
+
+  function esc(s) {
+    return String(s === undefined || s === null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function fmt(s, algo) { return algo === "bm25" ? Number(s).toFixed(2) : Number(s).toFixed(3); }
+
+  var meta = RESULT.meta, methods = RESULT.methods, topk = meta.topk || 5;
+  document.getElementById("gen").textContent = "生成时间 " + (RESULT.generated_at || "—");
+  document.getElementById("meta").innerHTML =
+    "正文 " + meta.text_chars + " 字（清洗后 " + meta.clean_chars + " 字）｜问题：" + esc(meta.question || "—") +
+    "｜分块 " + meta.chunk_size + "/" + meta.overlap + "｜相似度：" + esc(meta.algo) + "｜耗时 " + meta.ms + " ms";
+
+  var grid = document.getElementById("grid");
+  grid.style.setProperty("--cols", methods.length);
+  var html = "";
+  for (var i = 0; i < methods.length; i++) {
+    var m = methods[i];
+    html += "<div class='ghead'><h2>" + esc(m.label) + "</h2><span class='tag'>" + esc(m.key) + "</span>" +
+      "<div class='md'>" + esc(m.desc) + "</div>" +
+      "<div class='mm'>块数 <b>" + m.chunk_count + "</b>｜平均 <b>" + m.avg_len + "</b> 字｜Top1 <b>" + fmt(m.top1, meta.algo) + "</b><br>" +
+      "Top-K 均值 " + fmt(m.topk_mean, meta.algo) + "｜分数离散度 " + fmt(m.spread, meta.algo) + "</div></div>";
+  }
+  for (var i2 = 0; i2 < methods.length; i2++) {
+    var mm2 = methods[i2];
+    var maxScore = mm2.hits.length ? mm2.hits[0].score : 0;
+    for (var j = 0; j < topk; j++) {
+      if (!mm2.hits[j]) { html += "<div class='cell empty-cell'>无更多命中</div>"; continue; }
+      var h = mm2.hits[j];
+      var pct = maxScore > 0 ? Math.round(Math.max(0, Math.min(1, h.score / maxScore)) * 100) : 0;
+      html += "<div class='cell'><div class='hd'><span class='rank'>#" + h.rank + "</span>" +
+        "<span class='score'>" + fmt(h.score, meta.algo) + "</span>" +
+        "<span class='path'>块 #" + (h.chunk_idx + 1) + " · " + h.len + " 字</span></div>" +
+        "<div class='bar'><i style='width:" + pct + "%'></i></div>" +
+        (h.path ? "<div class='path'><b>" + esc(h.path) + "</b></div>" : "") +
+        (h.file ? "<div class='path'>文件：<b>" + esc(h.file) + "</b></div>" : "") +
+        "<div class='body collapsed' data-body='" + i2 + "_" + j + "'>" + esc(h.text) + "</div>" +
+        "<div class='acts'><button data-act='toggle' data-body='" + i2 + "_" + j + "'>展开/收起</button>" +
+        "<button data-act='copy' data-body='" + i2 + "_" + j + "'>复制</button></div></div>";
+    }
+  }
+  grid.innerHTML = html;
+
+  var t = "<table class='mtable'><thead><tr><th>方法</th><th>块数</th><th>平均长度</th><th>最短/最长</th>" +
+    "<th>Top1</th><th>Top-K 均值</th><th>Top1 命中片段</th></tr></thead><tbody>";
+  for (var k = 0; k < methods.length; k++) {
+    var mk = methods[k];
+    var sn = mk.hits.length ? mk.hits[0].text.slice(0, 90).replace(/\s+/g, " ") + "…" : "—";
+    t += "<tr><td><b>" + esc(mk.label) + "</b> <span style='color:var(--dim)'>" + esc(mk.key) + "</span></td>" +
+      "<td>" + mk.chunk_count + "</td><td>" + mk.avg_len + "</td><td>" + mk.min_len + "/" + mk.max_len + "</td>" +
+      "<td class='n'>" + fmt(mk.top1, meta.algo) + "</td><td class='n'>" + fmt(mk.topk_mean, meta.algo) + "</td>" +
+      "<td class='sn'>" + esc(sn) + "</td></tr>";
+  }
+  t += "</tbody></table>";
+  document.getElementById("mtable").innerHTML = t;
+
+  document.getElementById("diag").innerHTML = (RESULT.diag || []).map(function (d) { return "<li>" + esc(d) + "</li>"; }).join("");
+
+  function cellInfo(id) {
+    var p = id.split("_"), m = methods[parseInt(p[0], 10)], h = m && m.hits[parseInt(p[1], 10)];
+    return h ? h : null;
+  }
+  document.getElementById("grid").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-act]");
+    if (!b) return;
+    var id = b.getAttribute("data-body"), h = cellInfo(id);
+    if (!h) return;
+    var act = b.getAttribute("data-act");
+    if (act === "toggle") {
+      var body = document.querySelector(".body[data-body='" + id + "']");
+      if (body) body.classList.toggle("collapsed");
+    } else if (act === "copy") {
+      copyText(h.text);
+    }
+  });
+  function copyText(txt) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt);
+        document.getElementById("gen").textContent = "已复制到剪贴板";
+        return;
+      }
+    } catch (err) {}
+    var ta = document.createElement("textarea");
+    ta.value = txt; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); document.getElementById("gen").textContent = "已复制到剪贴板"; }
+    catch (err) { document.getElementById("gen").textContent = "复制失败，请手动选择"; }
+    document.body.removeChild(ta);
+  }
+  document.getElementById("copyMd").addEventListener("click", function () { copyText(RESULT.markdown || ""); });
+}());
+</script>
+</body>
+</html>

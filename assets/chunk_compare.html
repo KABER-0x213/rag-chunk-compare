@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>分块召回对比 · 离线模拟</title>
+<style>
+  :root {
+    --bg:#0f1115; --panel:#171a21; --line:#262a33; --text:#e6e8ee; --dim:#8b93a7;
+    --accent:#ff8c33; --accent2:#ffb000; --ok:#3ddc97;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif; }
+  .wrap { max-width:1980px; margin:0 auto; padding:28px 20px 90px; }
+  header { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; margin-bottom:22px; }
+  h1 { font-size:21px; margin:0; letter-spacing:.5px; }
+  h1 span { color:var(--accent); }
+  .status { color:var(--dim); font-size:13px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px; margin-top:16px; }
+  textarea, input, select { width:100%; background:#0b0d12; color:var(--text); border:1px solid var(--line);
+    border-radius:8px; padding:11px 13px; font-size:15px; font-family:inherit; outline:none; }
+  textarea:focus, input:focus, select:focus { border-color:var(--accent); }
+  .row { display:flex; gap:12px; margin-top:12px; flex-wrap:wrap; align-items:flex-end; }
+  .row .k { flex:0 0 132px; }
+  .row .c { flex:1 1 300px; min-width:220px; }
+  label { display:block; font-size:12px; color:var(--dim); margin-bottom:6px; letter-spacing:.4px; }
+  button { background:var(--accent); color:#16120a; border:0; border-radius:8px; padding:11px 24px;
+           font-size:14px; font-weight:600; cursor:pointer; }
+  button:hover { background:var(--accent2); }
+  button:disabled { opacity:.55; cursor:progress; }
+  button.ghost { background:transparent; color:var(--dim); border:1px solid var(--line);
+                  padding:6px 12px; font-size:12px; font-weight:500; }
+  button.ghost:hover { color:var(--text); border-color:var(--accent); background:transparent; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .chip { display:flex; align-items:center; gap:8px; cursor:pointer; user-select:none;
+          background:#0b0d12; border:1px solid var(--line); border-radius:999px;
+          padding:7px 14px; font-size:13px; color:var(--dim); transition:.15s; }
+  .chip:hover { border-color:#3a4152; color:var(--text); }
+  .chip.on { color:#16120a; background:var(--accent); border-color:var(--accent); font-weight:600; }
+  .chip .cn { color:var(--dim); font-size:12px; }
+  .chip.on .cn { color:rgba(22,18,10,.7); }
+  .hint { color:var(--dim); font-size:12px; margin-top:12px; line-height:1.75; }
+  .hint b { color:var(--accent2); font-weight:600; }
+  .warn { border-left:3px solid #6a5320; background:#12100a; color:#d8c9a5;
+          border-radius:8px; padding:9px 12px; font-size:12px; line-height:1.7; margin-top:12px; }
+  #meta { color:var(--dim); font-size:13px; margin:18px 0 10px; line-height:1.8; }
+  #meta b { color:var(--text); font-weight:600; }
+  .gridwrap { overflow-x:auto; padding-bottom:8px; }
+  .grid { display:grid; grid-template-columns:repeat(var(--cols), minmax(210px, 1fr));
+          gap:10px; align-items:start; min-width:min-content; }
+  .ghead { position:sticky; top:0; z-index:3; background:var(--bg);
+           border-left:3px solid var(--accent); padding:6px 0 8px 10px; margin-bottom:2px; }
+  .ghead h2 { margin:0 0 4px; font-size:15px; display:inline-block; }
+  .ghead .tag { font-size:11px; color:var(--accent2); border:1px solid #3a3320;
+                border-radius:6px; padding:1px 7px; margin-left:6px; }
+  .ghead .md { color:var(--dim); font-size:11px; line-height:1.55; margin-top:5px; }
+  .ghead .mm { color:var(--dim); font-size:11.5px; margin-top:5px; line-height:1.7; }
+  .ghead .mm b { color:var(--accent2); font-weight:600; }
+  .cell { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:11px 12px; }
+  .cell.empty-cell { background:transparent; border:1px dashed #1e222b; color:#4b5263;
+                     text-align:center; font-size:13px; padding:24px 0; }
+  .cell .hd { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .rank { background:#22262f; color:var(--accent); font-weight:700; font-size:12px;
+          border-radius:6px; padding:2px 8px; }
+  .score { color:var(--ok); font-size:12px; font-weight:600; }
+  .bar { height:4px; background:#22262f; border-radius:3px; overflow:hidden; margin-top:7px; }
+  .bar i { display:block; height:100%; background:linear-gradient(90deg,#ff8c33,#ffb000); }
+  .cell h3 { margin:7px 0 5px; font-size:13.5px; line-height:1.45; }
+  .path { color:var(--dim); font-size:11.5px; word-break:break-all; line-height:1.6; }
+  .path b { color:#aab2c5; font-weight:500; }
+  .cell .body { margin-top:9px; padding-top:9px; border-top:1px dashed var(--line);
+                white-space:pre-wrap; font-size:12.5px; line-height:1.7; color:#d5d9e3;
+                max-height:230px; overflow:auto; }
+  .cell .body.collapsed { max-height:96px; }
+  .acts { margin-top:9px; display:flex; gap:6px; flex-wrap:wrap; }
+  .acts button { background:transparent; color:var(--accent2); border:1px solid var(--line);
+                 border-radius:6px; padding:4px 9px; font-size:11.5px; font-weight:400; }
+  .acts button:hover { border-color:var(--accent); }
+  .empty { color:var(--dim); text-align:center; padding:70px 10px; font-size:14px; }
+  .mtable { border-collapse:collapse; width:100%; font-size:12.5px; }
+  .mtable th, .mtable td { border:1px solid #343b2a; padding:6px 9px; text-align:left; vertical-align:top; }
+  .mtable th { background:#1c1a12; color:var(--accent2); font-weight:600; }
+  .mtable td.n { color:var(--ok); font-weight:600; white-space:nowrap; }
+  .mtable td.sn { white-space:pre-wrap; max-width:340px; color:#b9bfcc; }
+  .diag { margin-top:14px; font-size:13px; line-height:1.85; color:#d5d9e3; }
+  .diag li { margin:5px 0; }
+  .diag b { color:var(--accent2); }
+  .doc { white-space:pre-wrap; font-size:13px; line-height:1.75; color:#d5d9e3;
+         background:#0b0d12; border:1px solid var(--line); border-radius:8px;
+         padding:14px; margin-top:9px; max-height:52vh; overflow:auto; }
+  .doc mark { background:#4a3a12; color:#ffd479; border-radius:3px; padding:1px 2px; }
+  details summary { cursor:pointer; color:var(--dim); font-size:13px; }
+  details summary:hover { color:var(--accent); }
+  .mdout { background:#07090d; border:1px solid #232733; border-radius:8px; padding:11px 12px;
+           font-family:Consolas,"Courier New",monospace; font-size:11.5px; line-height:1.65;
+           color:#c8d0e0; max-height:320px; overflow:auto; white-space:pre; margin-top:10px; }
+  .rowbtns { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>分块召回对比 <span>· 离线模拟</span></h1>
+    <div class="status" id="status">纯 HTML + JS，无需 Python、无需服务端</div>
+  </header>
+
+  <div class="panel">
+    <div class="row">
+      <div class="c">
+        <label>文本来源</label>
+        <div class="chips" id="srcChips">
+          <div class="chip on" data-src="paste">粘贴文本</div>
+          <div class="chip" data-src="file">选择本地文件</div>
+          <div class="chip" data-src="dir">选择目录</div>
+          <div class="chip" data-src="sample">内置示例</div>
+        </div>
+      </div>
+    </div>
+    <input type="file" id="fileInput" accept=".md,.txt,.markdown,.text,text/plain,text/markdown" multiple style="display:none">
+    <input type="file" id="dirInput" webkitdirectory directory multiple style="display:none">
+    <div class="row">
+      <div class="c">
+        <label>正文（分块对象）</label>
+        <textarea id="src" rows="9" placeholder="把要分析的文本粘到这里，或选择本地 .md / .txt 文件 / 整个目录，也可以直接把文件或文件夹拖进来"></textarea>
+      </div>
+    </div>
+    <div class="hint" id="srcInfo"></div>
+    <div class="row">
+      <div class="c"><label>检索问题</label>
+        <input id="question" placeholder="例如：语义分块是怎么切分文本的？"></div>
+    </div>
+    <div class="row">
+      <div class="k"><label>分块大小</label><input id="chunkSize" type="number" value="1000" min="100" step="50"></div>
+      <div class="k"><label>重叠</label><input id="overlap" type="number" value="100" min="0" step="10"></div>
+      <div class="k"><label>Top-K</label><input id="topk" type="number" value="5" min="1" max="20"></div>
+      <div class="k"><label>相似度算法</label>
+        <select id="algo">
+          <option value="tfidf">TF-IDF 余弦</option>
+          <option value="bigram">字符二元组余弦</option>
+          <option value="bm25">BM25</option>
+        </select></div>
+      <div class="k"><label>语义断点分位</label><input id="semPct" type="number" value="85" min="50" max="99"></div>
+      <div class="k" style="flex:0 0 auto"><button id="run">开始对比</button></div>
+    </div>
+    <div class="chips" id="methodChips"></div>
+    <div class="hint">分块策略按同一套固定口径实现（目标块长 1000 / 重叠 100、丢弃 &lt;50 字与有效字符占比 &lt;45% 的噪声块）；
+      但这里的召回分数是<b>词法模拟</b>（TF-IDF / BM25），不是 bge-m3 向量，
+      用来观察「切分边界如何影响召回」，绝对分数不可与真实向量检索的得分直接对比。</div>
+    <div class="warn">真实向量召回（bge-m3）需要本地服务；本页面完全离线。若要出可对外的数字，请走本地服务接口。</div>
+  </div>
+
+  <div id="meta"></div>
+  <div class="gridwrap"><div class="grid" id="grid"></div></div>
+
+  <div class="panel" id="summaryPanel" style="display:none">
+    <h2 style="margin:0;font-size:16px">对比总表</h2>
+    <div style="overflow-x:auto;margin-top:12px"><table class="mtable" id="mtable"></table></div>
+    <div class="diag"><b>诊断</b><ul id="diag"></ul></div>
+    <div class="rowbtns">
+      <button class="ghost" id="copyMd">复制 Markdown</button>
+      <button class="ghost" id="dlMd">导出 .md</button>
+      <button class="ghost" id="dlJson">导出 JSON</button>
+    </div>
+    <details style="margin-top:12px"><summary>Markdown 预览</summary><div class="mdout" id="mdout"></div>
+    <textarea id="resultData" hidden></textarea>
+    <textarea id="resultSlim" hidden></textarea>
+    <textarea id="resultSrc" hidden></textarea>
+    <textarea id="resultMeta" hidden></textarea></details>
+  </div>
+
+</div>
+
+<script>
+/* ===================================================================
+   1) 文本清洗与噪声过滤
+   =================================================================== */
+var MIN_CHARS = 50, NOISE_RATIO = 0.45;
+
+function cleanBody(text) {
+  text = String(text === undefined || text === null ? "" : text).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  var lines = text.split("\n"), out = [], i, s;
+  for (i = 0; i < lines.length; i++) {
+    s = lines[i].trim();
+    if (!s) { out.push(""); continue; }
+    if (/^[-=*_~]{3,}$/.test(s)) continue;
+    if (/^!\[[^\]]*\]\([^)]*\)$/.test(s)) continue;
+    if (/^(https?:\/\/\S+|www\.\S+)$/.test(s)) continue;
+    out.push(lines[i]);
+  }
+  var t = out.join("\n");
+  t = t.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
+  t = t.replace(/!\[([^\]]*)\]\([^)]*\)/g, function (m, p1) { return p1.length <= 24 ? p1 : ""; });
+  t = t.replace(/\[[^\]]*\]\([^)]*\)/g, "");
+  t = t.replace(/<[^>]{1,400}>/g, " ");
+  t = t.replace(/[ \t]{2,}/g, " ");
+  t = t.replace(/\n{3,}/g, "\n\n");
+  return t.trim();
+}
+
+function meaningfulRatio(text) {
+  var stripped = text.replace(/\s+/g, "");
+  if (!stripped) return 0;
+  var m = stripped.match(/[\u4e00-\u9fffA-Za-z0-9]/g);
+  return (m ? m.length : 0) / stripped.length;
+}
+
+function cleanOk(text) {
+  var t = (text || "").trim();
+  if (t.length < MIN_CHARS) return null;
+  if (meaningfulRatio(t) < NOISE_RATIO) return null;
+  return t;
+}
+
+/* ===================================================================
+   2) 五套分块策略
+   =================================================================== */
+function escapeRe(s) { return s.replace(/[.*+?^$()|[\]\\]/g, "\\$&"); }
+
+function splitKeepSep(text, sep) {
+  if (!sep) return text.split("");
+  var parts = text.split(new RegExp("(" + escapeRe(sep) + ")")), out = [], i, piece;
+  for (i = 0; i < parts.length; i += 2) {
+    piece = parts[i] || "";
+    if (i + 1 < parts.length) piece += parts[i + 1];
+    if (piece) out.push(piece);
+  }
+  return out;
+}
+
+function mergeSplits(splits, joinSep, chunkSize, overlap) {
+  var sepLen = joinSep.length, docs = [], current = [], total = 0, i, d, L, doc;
+  for (i = 0; i < splits.length; i++) {
+    d = splits[i]; L = d.length;
+    if (total + L + (current.length ? sepLen : 0) > chunkSize) {
+      if (current.length) {
+        doc = current.join(joinSep).trim();
+        if (doc) docs.push(doc);
+        while (total > overlap || (total + L + (current.length ? sepLen : 0) > chunkSize && total > 0)) {
+          total -= current[0].length + (current.length > 1 ? sepLen : 0);
+          current.shift();
+        }
+      }
+      current = [d]; total = L;
+    } else {
+      current.push(d);
+      total += L + (current.length > 1 ? sepLen : 0);
+    }
+  }
+  doc = current.join(joinSep).trim();
+  if (doc) docs.push(doc);
+  return docs;
+}
+
+function chunkFixed(text, size, overlap) {
+  var splits = splitKeepSep(text, "\n");
+  return mergeSplits(splits, "", size, overlap).map(cleanOk).filter(Boolean);
+}
+
+var SENT_BOUND = ".!?\u3002\uff01\uff1f\n\"";
+function findSentenceBoundary(text, position) {
+  var tl = text.length, p;
+  if (position >= tl) return tl;
+  p = position;
+  while (p < Math.min(position + 100, tl)) {
+    if (SENT_BOUND.indexOf(text.charAt(p)) >= 0) return p + 1;
+    p++;
+  }
+  p = position;
+  while (p > Math.max(position - 100, 0)) {
+    if (SENT_BOUND.indexOf(text.charAt(p)) >= 0) return p + 1;
+    p--;
+  }
+  return Math.min(position + 100, tl);
+}
+
+function chunkSliding(text, size, overlap, minChunk) {
+  if (!minChunk) minChunk = 50;
+  var chunks = [], start = 0, tl = text.length, step = Math.max(10, size - overlap), end, se, piece, nxt;
+  while (start < tl) {
+    end = Math.min(start + size, tl);
+    if (end < tl - 1) {
+      se = findSentenceBoundary(text, end);
+      if (se > start + minChunk && se < tl) end = se;
+    }
+    piece = text.slice(start, end);
+    if (piece.length >= minChunk) {
+      piece = piece.trim();
+      if (piece) chunks.push(piece);
+    }
+    nxt = start + step;
+    if (nxt <= start) nxt = start + Math.floor(step / 2);
+    if (nxt >= tl) break;
+    start = nxt;
+  }
+  return chunks.map(cleanOk).filter(Boolean);
+}
+
+var RECURSIVE_SEPARATORS = ["\n\n", "\n", "\u3002", "\uff01", "\uff1f", "\uff1b",
+                           ".", "!", "?", ";", ",", "\uff0c", " ", ""];
+
+function recursiveSplit(text, seps, size, overlap) {
+  var final = [], sep = seps[seps.length - 1], newSeps = [], i, s, splits, good = [], k, sp;
+  for (i = 0; i < seps.length; i++) {
+    s = seps[i];
+    if (s === "") { sep = s; break; }
+    if (text.indexOf(s) >= 0) { sep = s; newSeps = seps.slice(i + 1); break; }
+  }
+  splits = sep ? splitKeepSep(text, sep) : [text];
+  for (k = 0; k < splits.length; k++) {
+    sp = splits[k];
+    if (sp.length < size) {
+      good.push(sp);
+    } else {
+      if (good.length) { final = final.concat(mergeSplits(good, "", size, overlap)); good = []; }
+      if (!newSeps.length) final.push(sp);
+      else final = final.concat(recursiveSplit(sp, newSeps, size, overlap));
+    }
+  }
+  if (good.length) final = final.concat(mergeSplits(good, "", size, overlap));
+  return final;
+}
+
+function chunkRecursive(text, size, overlap) {
+  return recursiveSplit(text, RECURSIVE_SEPARATORS, size, overlap).map(cleanOk).filter(Boolean);
+}
+
+function splitSentences(para) {
+  var out = [], cur = "", i, ch;
+  var seps = "\u3002\uff01\uff1f\uff1b!?;";
+  for (i = 0; i < para.length; i++) {
+    ch = para.charAt(i);
+    cur += ch;
+    if (seps.indexOf(ch) >= 0) { out.push(cur.trim()); cur = ""; }
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out.filter(Boolean);
+}
+
+function semanticFragments(text, target, maxFrag) {
+  if (!target) target = 250;
+  if (!maxFrag) maxFrag = 400;
+  var units = [], paras = text.split(/\n{2,}/), i, j, para, ss, frags = [], buf = "", k, s;
+  for (i = 0; i < paras.length; i++) {
+    para = paras[i].trim();
+    if (!para) continue;
+    if (para.length <= maxFrag) units.push(para);
+    else {
+      ss = splitSentences(para);
+      for (j = 0; j < ss.length; j++) units.push(ss[j]);
+    }
+  }
+  for (k = 0; k < units.length; k++) {
+    s = units[k];
+    if (s.length > maxFrag) {
+      if (buf) { frags.push(buf); buf = ""; }
+      for (j = 0; j < s.length; j += maxFrag) frags.push(s.slice(j, j + maxFrag));
+      continue;
+    }
+    if (buf.length + s.length <= target) buf += s;
+    else {
+      if (buf) frags.push(buf);
+      buf = s;
+    }
+  }
+  if (buf) frags.push(buf);
+  return frags.filter(function (f) { return f.trim().length > 0; });
+}
+
+function capChunks(groups, size, overlap) {
+  var out = [], i, g;
+  for (i = 0; i < groups.length; i++) {
+    g = groups[i];
+    if (g.length <= size) out.push(g);
+    else out = out.concat(recursiveSplit(g, RECURSIVE_SEPARATORS, size, overlap));
+  }
+  return out.map(cleanOk).filter(Boolean);
+}
+
+function splitSections(body, maxLevel) {
+  var lines = body.split(/\r?\n/), sections = [], stack = [], buf = [], curPath = [], i, m, level, title;
+  var headRe = new RegExp("^(#{1," + (maxLevel || 4) + "})\\s+(.+?)\\s*$");
+  function flush() {
+    var content = buf.join("\n").trim();
+    if (content) sections.push({ path: curPath.slice(), content: content });
+    buf = [];
+  }
+  for (i = 0; i < lines.length; i++) {
+    m = headRe.exec(lines[i]);
+    if (m) {
+      flush();
+      level = m[1].length; title = m[2].trim();
+      while (stack.length && stack[stack.length - 1][0] >= level) stack.pop();
+      stack.push([level, title]);
+      curPath = stack.map(function (x) { return x[1]; });
+    } else {
+      buf.push(lines[i]);
+    }
+  }
+  flush();
+  return sections;
+}
+
+function chunkMarkdown(text, size, overlap) {
+  var sections = splitSections(text, 4), out = [], merged = [], i, sec, pieces, j, p, ok;
+  for (i = 0; i < sections.length; i++) {
+    sec = sections[i];
+    var hpath = sec.path.join(" / ");
+    pieces = sec.content.length > size ? recursiveSplit(sec.content, RECURSIVE_SEPARATORS, size, overlap) : [sec.content];
+    for (j = 0; j < pieces.length; j++) {
+      ok = cleanOk(pieces[j]);
+      if (!ok) continue;
+      out.push({ path: hpath, text: ok });
+    }
+  }
+  for (i = 0; i < out.length; i++) {
+    p = out[i];
+    if (merged.length && p.text.length < MIN_CHARS) {
+      merged[merged.length - 1].text += "\n\n" + p.text;
+    } else merged.push({ path: p.path, text: p.text });
+  }
+  return merged;
+}
+
+var SENT_END = "\u3002\uff01\uff1f\uff1b!?;\n";
+function splitLongText(text, maxChars, overlap) {
+  var pieces = [], paras = text.split("\n\n"), i, p, sents = [], cur = "", j, ch, fixed = [], buf = "", k, s;
+  for (i = 0; i < paras.length; i++) {
+    p = paras[i].trim();
+    if (!p) continue;
+    if (p.length <= maxChars) { pieces.push(p); continue; }
+    sents = []; cur = "";
+    for (j = 0; j < p.length; j++) {
+      ch = p.charAt(j); cur += ch;
+      if (SENT_END.indexOf(ch) >= 0 && cur.length >= maxChars * 0.4) { sents.push(cur.trim()); cur = ""; }
+    }
+    if (cur.trim()) sents.push(cur.trim());
+    fixed = [];
+    for (k = 0; k < sents.length; k++) {
+      s = sents[k];
+      if (s.length <= maxChars) fixed.push(s);
+      else {
+        var step = Math.max(1, maxChars - overlap), idx = 0;
+        while (idx < s.length) { fixed.push(s.slice(idx, idx + maxChars)); idx += step; }
+      }
+    }
+    buf = "";
+    for (k = 0; k < fixed.length; k++) {
+      s = fixed[k];
+      if (!buf) buf = s;
+      else if (buf.length + s.length + 1 <= maxChars) buf += "\n" + s;
+      else { pieces.push(buf); buf = overlap ? (buf.slice(buf.length - overlap) + "\n" + s) : s; }
+    }
+    if (buf) pieces.push(buf);
+  }
+  return pieces;
+}
+
+/* ===================================================================
+   3) 词法向量与相似度（离线模拟召回用）
+   =================================================================== */
+function tokenize(text, bigramOnly) {
+  var toks = [], words = (text.toLowerCase().match(/[a-z0-9]+/g) || []), i, cjk;
+  for (i = 0; i < words.length; i++) toks.push(words[i]);
+  cjk = text.replace(/[^\u4e00-\u9fff]/g, "");
+  for (i = 0; i < cjk.length; i++) {
+    if (!bigramOnly) toks.push(cjk.charAt(i));
+    if (i + 1 < cjk.length) toks.push(cjk.charAt(i) + cjk.charAt(i + 1));
+  }
+  return toks;
+}
+
+function buildIndex(tokenLists) {
+  var df = {}, N = tokenLists.length, i, j, seen, t, idf = {}, total = 0;
+  for (i = 0; i < tokenLists.length; i++) {
+    seen = {}; total += tokenLists[i].length;
+    for (j = 0; j < tokenLists[i].length; j++) {
+      t = tokenLists[i][j];
+      if (!seen[t]) { seen[t] = 1; df[t] = (df[t] || 0) + 1; }
+    }
+  }
+  for (t in df) idf[t] = Math.log(1 + N / df[t]);
+  return { N: N, df: df, idf: idf, avgdl: N ? total / N : 0 };
+}
+
+function vecFromTokens(tokens, index) {
+  var tf = {}, v = {}, norm = 0, t;
+  for (var i = 0; i < tokens.length; i++) tf[tokens[i]] = (tf[tokens[i]] || 0) + 1;
+  for (t in tf) {
+    v[t] = (1 + Math.log(tf[t])) * (index.idf[t] === undefined ? Math.log(1 + index.N) : index.idf[t]);
+    norm += v[t] * v[t];
+  }
+  norm = Math.sqrt(norm) || 1;
+  for (t in v) v[t] = v[t] / norm;
+  return v;
+}
+
+function cosine(a, b) {
+  var s = 0, keys = Object.keys(a), i, k;
+  if (keys.length > Object.keys(b).length) keys = Object.keys(b);
+  for (i = 0; i < keys.length; i++) { k = keys[i]; if (b[k] !== undefined) s += a[k] * b[k]; }
+  return s;
+}
+
+function percentile(arr, pct) {
+  if (!arr.length) return 0;
+  var a = arr.slice().sort(function (x, y) { return x - y; });
+  var idx = Math.min(a.length - 1, Math.max(0, Math.floor(pct / 100 * (a.length - 1))));
+  return a[idx];
+}
+
+function bm25(qTokens, docTf, docLen, index) {
+  var qtf = {}, s = 0, t, df, idf, f, k1 = 1.2, b = 0.75;
+  for (var i = 0; i < qTokens.length; i++) qtf[qTokens[i]] = (qtf[qTokens[i]] || 0) + 1;
+  for (t in qtf) {
+    df = index.df[t] || 0;
+    idf = Math.log(1 + (index.N - df + 0.5) / (df + 0.5));
+    f = docTf[t] || 0;
+    if (!f) continue;
+    s += idf * f * (k1 + 1) / (f + k1 * (1 - b + b * docLen / (index.avgdl || 1)));
+  }
+  return s;
+}
+
+/* ===================================================================
+   4) 主流程：切块 → 召回 → 汇总
+   =================================================================== */
+var METHODS = [
+  { key: "fixed", label: "固定长度", desc: "CharacterTextSplitter：先按换行切小片，再贪心合并到 1000 字，优先保片段完整" },
+  { key: "sliding", label: "滑动窗口", desc: "纯滑窗：步长 900（1000-100），块边界尽量落在句子结束处" },
+  { key: "recursive", label: "递归字符", desc: "多级分隔符 → 段落 → 句子 → 标点 → 空格，逐级降级切分" },
+  { key: "semantic", label: "语义分块(近似)", desc: "相邻片段相似度距离的分位点处断开（此处用词法相似度代替 bge-m3）" },
+  { key: "markdown", label: "结构化", desc: "MarkdownHeaderTextSplitter：按 H1-H4 切分并记录标题路径，超长块递归二次切" }
+];
+
+function chunkAll(text, size, overlap, semPct, algo) {
+  var res = {}, i;
+  for (i = 0; i < METHODS.length; i++) {
+    var k = METHODS[i].key, chunks = [];
+    if (k === "fixed") chunks = chunkFixed(text, size, overlap).map(function (t) { return { path: "", text: t }; });
+    else if (k === "sliding") chunks = chunkSliding(text, size, overlap).map(function (t) { return { path: "", text: t }; });
+    else if (k === "recursive") chunks = chunkRecursive(text, size, overlap).map(function (t) { return { path: "", text: t }; });
+    else if (k === "markdown") chunks = chunkMarkdown(text, size, overlap);
+    else if (k === "semantic") chunks = chunkSemanticJS(text, size, overlap, semPct, algo);
+    res[k] = chunks;
+  }
+  return res;
+}
+
+function chunkSemanticJS(text, size, overlap, semPct, algo) {
+  var frags = semanticFragments(text), i, j;
+  if (!frags.length) return [];
+  if (frags.length === 1) return capChunks([frags.join("\n\n")], size, overlap).map(function (t) { return { path: "", text: t }; });
+  var bigramOnly = (algo === "bigram");
+  var tl = frags.map(function (f) { return tokenize(f, bigramOnly); });
+  var idx = buildIndex(tl), vecs = tl.map(function (t) { return vecFromTokens(t, idx); });
+  var dist = [];
+  for (i = 0; i < frags.length - 1; i++) dist.push(1 - cosine(vecs[i], vecs[i + 1]));
+  var thr = percentile(dist, semPct), breaks = {};
+  for (i = 0; i < dist.length; i++) if (dist[i] >= thr) breaks[i + 1] = true;
+  var groups = [], cur = [];
+  for (i = 0; i < frags.length; i++) {
+    cur.push(frags[i]);
+    if (breaks[i + 1] && i + 1 < frags.length) { groups.push(cur.join("\n\n")); cur = []; }
+  }
+  if (cur.length) groups.push(cur.join("\n\n"));
+  return capChunks(groups, size, overlap).map(function (t) { return { path: "", text: t }; });
+}
+
+function runCompare(opts) {
+  var t0 = (typeof performance !== "undefined" ? performance.now() : Date.now());
+  var raw = opts.text || "";
+  var clean = opts.clean === false ? raw : cleanBody(raw);
+  var size = opts.chunkSize || 1000, overlap = opts.overlap === undefined ? 100 : opts.overlap;
+  var topk = opts.topk || 5, semPct = opts.semPct || 85, algo = opts.algo || "tfidf";
+  var question = opts.question || "";
+  var methods = opts.methods && opts.methods.length ? opts.methods : METHODS.map(function (m) { return m.key; });
+  var bigramOnly = (algo === "bigram");
+
+  var allChunks = chunkAll(clean, size, overlap, semPct, algo);
+  var union = [], m, i, j;
+  for (m in allChunks) for (i = 0; i < allChunks[m].length; i++) union.push(allChunks[m][i].text);
+
+  var tokenLists = union.map(function (t) { return tokenize(t, bigramOnly); });
+  var index = buildIndex(tokenLists);
+  var qTokens = tokenize(question, bigramOnly);
+  var qVec = vecFromTokens(qTokens, index);
+  var qTf = {};
+  for (i = 0; i < qTokens.length; i++) qTf[qTokens[i]] = (qTf[qTokens[i]] || 0) + 1;
+
+  var out = [], pos = 0;
+  for (m = 0; m < METHODS.length; m++) {
+    var def = METHODS[m];
+    if (methods.indexOf(def.key) < 0) continue;
+    var chunks = allChunks[def.key] || [], scored = [];
+    for (i = 0; i < chunks.length; i++) {
+      var c = chunks[i], toks = tokenLists[pos + i];
+      var score;
+      if (algo === "bm25") {
+        var tf = {};
+        for (j = 0; j < toks.length; j++) tf[toks[j]] = (tf[toks[j]] || 0) + 1;
+        score = bm25(qTokens, tf, toks.length, index);
+      } else {
+        score = cosine(qVec, vecFromTokens(toks, index));
+      }
+      scored.push({ idx: i, score: score, text: c.text, path: c.path, len: c.text.length });
+    }
+    pos += chunks.length;
+    scored.sort(function (a, b) { return b.score - a.score; });
+    var lens = chunks.map(function (c) { return c.text.length; });
+    var sum = 0, allSum = 0;
+    for (i = 0; i < lens.length; i++) { sum += lens[i]; allSum += lens[i]; }
+    var topHits = scored.slice(0, topk);
+    var topSum = 0;
+    for (i = 0; i < topHits.length; i++) topSum += topHits[i].score;
+    var meanAll = scored.length ? allSum / scored.length : 0;
+    var meanScore = scored.length ? scored.reduce(function (a, b) { return a + b.score; }, 0) / scored.length : 0;
+    var avgLen = chunks.length ? sum / chunks.length : 0;
+    out.push({
+      key: def.key, label: def.label, desc: def.desc,
+      chunk_count: chunks.length,
+      avg_len: Math.round(avgLen),
+      min_len: lens.length ? Math.min.apply(null, lens) : 0,
+      max_len: lens.length ? Math.max.apply(null, lens) : 0,
+      top1: topHits.length ? topHits[0].score : 0,
+      topk_mean: topHits.length ? topSum / topHits.length : 0,
+      mean_score: meanScore,
+      spread: topHits.length ? topHits[0].score - meanScore : 0,
+      hits: topHits.map(function (h, k) {
+        return { rank: k + 1, score: h.score, chunk_idx: h.idx, text: h.text, path: h.path, len: h.len };
+      })
+    });
+  }
+
+  var best = null;
+  for (i = 0; i < out.length; i++) if (!best || out[i].top1 > best.top1) best = out[i];
+  var t1 = (typeof performance !== "undefined" ? performance.now() : Date.now());
+
+  return {
+    meta: {
+      text_chars: raw.length, clean_chars: clean.length, chunk_size: size, overlap: overlap,
+      topk: topk, algo: algo, sem_pct: semPct, ms: Math.round(t1 - t0),
+      sim: "词法模拟（非 bge-m3 向量）", question: question
+    },
+    methods: out,
+    best: best ? { key: best.key, label: best.label, top1: best.top1 } : null,
+    clean_text: clean
+  };
+}
+
+/* ===================================================================
+   5) 渲染
+   =================================================================== */
+function esc(s) {
+  return String(s === undefined || s === null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function fmtScore(s, algo) {
+  if (algo === "bm25") return s.toFixed(2);
+  return s.toFixed(3);
+}
+
+var lastResult = null, lastClean = "", loadedFiles = [];
+
+function render(result) {
+  var meta = result.meta, methods = result.methods, i, j, m;
+  lastResult = result; lastClean = result.clean_text;
+  document.getElementById("meta").innerHTML =
+    "正文 " + meta.text_chars + " 字（清洗后 " + meta.clean_chars + " 字）｜问题：" + esc(meta.question || "—") +
+    "｜分块 " + meta.chunk_size + "/" + meta.overlap + "｜相似度：" + esc(meta.algo) + "｜耗时 " + meta.ms + " ms" +
+    "｜<b>词法模拟</b>";
+
+  var grid = document.getElementById("grid");
+  grid.style.setProperty("--cols", methods.length);
+  var html = "";
+  for (i = 0; i < methods.length; i++) {
+    m = methods[i];
+    html += "<div class='ghead'><h2>" + esc(m.label) + "</h2><span class='tag'>" + esc(m.key) + "</span>" +
+      "<div class='md'>" + esc(m.desc) + "</div>" +
+      "<div class='mm'>块数 <b>" + m.chunk_count + "</b>｜平均 <b>" + m.avg_len + "</b> 字｜Top1 <b>" + fmtScore(m.top1, meta.algo) + "</b><br>" +
+      "Top-K 均值 " + fmtScore(m.topk_mean, meta.algo) + "｜分数离散度 " + fmtScore(m.spread, meta.algo) + "</div></div>";
+  }
+  for (i = 0; i < methods.length; i++) {
+    m = methods[i];
+    var maxScore = m.hits.length ? m.hits[0].score : 0;
+    for (j = 0; j < meta.topk; j++) {
+      if (!m.hits[j]) {
+        html += "<div class='cell empty-cell'>无更多命中</div>";
+        continue;
+      }
+      var h = m.hits[j];
+      var pct = maxScore > 0 ? Math.round(Math.max(0, Math.min(1, h.score / maxScore)) * 100) : 0;
+      html += "<div class='cell'><div class='hd'><span class='rank'>#" + h.rank + "</span>" +
+        "<span class='score'>" + fmtScore(h.score, meta.algo) + "</span>" +
+        "<span class='path'>块 #" + (h.chunk_idx + 1) + " · " + h.len + " 字</span></div>" +
+        "<div class='bar'><i style='width:" + pct + "%'></i></div>" +
+        (h.path ? "<div class='path'><b>" + esc(h.path) + "</b></div>" : "") +
+        (h.file ? "<div class='path'>文件：<b>" + esc(h.file) + "</b></div>" : "") +
+        "<div class='body collapsed' data-body='" + (i + "_" + j) + "'>" + esc(h.text) + "</div>" +
+        "<div class='acts'><button data-act='toggle' data-body='" + (i + "_" + j) + "'>展开/收起</button>" +
+        "<button data-act='copy' data-body='" + (i + "_" + j) + "'>复制</button></div></div>";
+    }
+  }
+  grid.innerHTML = html;
+
+  var t = "<table class='mtable'><thead><tr><th>方法</th><th>块数</th><th>平均长度</th><th>最短/最长</th>" +
+    "<th>Top1</th><th>Top-K 均值</th><th>Top1 命中片段</th></tr></thead><tbody>";
+  for (i = 0; i < methods.length; i++) {
+    m = methods[i];
+    var sn = m.hits.length ? m.hits[0].text.slice(0, 90).replace(/\s+/g, " ") + "…" : "—";
+    t += "<tr><td><b>" + esc(m.label) + "</b> <span style='color:var(--dim)'>" + esc(m.key) + "</span></td>" +
+      "<td>" + m.chunk_count + "</td><td>" + m.avg_len + "</td><td>" + m.min_len + "/" + m.max_len + "</td>" +
+      "<td class='n'>" + fmtScore(m.top1, meta.algo) + "</td><td class='n'>" + fmtScore(m.topk_mean, meta.algo) + "</td>" +
+      "<td class='sn'>" + esc(sn) + "</td></tr>";
+  }
+  t += "</tbody></table>";
+  document.getElementById("mtable").innerHTML = t;
+
+  var diag = [], sorted = methods.slice().sort(function (a, b) { return b.top1 - a.top1; });
+  if (sorted.length) {
+    diag.push("<b>最优策略：" + esc(sorted[0].label) + "</b>（Top1 " + fmtScore(sorted[0].top1, meta.algo) + "），" +
+      "命中块 #" + (sorted[0].hits.length ? sorted[0].hits[0].chunk_idx + 1 : "-") + "。");
+    if (sorted.length > 1) diag.push("与次优 " + esc(sorted[1].label) + " 相差 " + fmtScore(sorted[0].top1 - sorted[1].top1, meta.algo) + "。");
+    if (sorted[0].top1 > 0) diag.push("相对最优的 Top1 占比：" + methods.map(function (x) { return esc(x.label) + " " + Math.round(x.top1 / sorted[0].top1 * 100) + "%"; }).join("、") + "。");
+  }
+  var counts = methods.map(function (x) { return { label: x.label, n: x.chunk_count }; });
+  counts.sort(function (a, b) { return a.n - b.n; });
+  if (counts.length > 1) {
+    diag.push("块数最少的是 <b>" + esc(counts[0].label) + "</b>（" + counts[0].n + " 块），最多的是 <b>" + esc(counts[counts.length - 1].label) + "</b>（" + counts[counts.length - 1].n + " 块）；" +
+      "块越少说明切得越整，块越多说明切得越碎。");
+  }
+  var kw = (meta.question || "").replace(/[\s?？。，,、]/g, "");
+  var kws = kw.length >= 2 ? kw.match(/[\u4e00-\u9fff]{2,}|[A-Za-z0-9]{2,}/g) || [] : [];
+  if (kws.length) {
+    diag.push("问题关键词：" + kws.map(function (x) { return "<b>" + esc(x) + "</b>"; }).join("、") + "。");
+  }
+  diag.push("注意：分数来自词法相似度（" + esc(meta.algo) + "），<b>不是 bge-m3 向量</b>，" +
+    "只反映关键词/字面重合度，不能替代真实语义召回评估。");
+  document.getElementById("diag").innerHTML = diag.map(function (d) { return "<li>" + d + "</li>"; }).join("");
+
+  var md = buildMarkdown(result);
+  document.getElementById("mdout").textContent = md;
+    document.getElementById("resultData").value = JSON.stringify(result);
+  var slim = JSON.parse(JSON.stringify(result));
+  for (var mi = 0; mi < slim.methods.length; mi++) {
+    var hh = slim.methods[mi].hits;
+    for (var hi = 0; hi < hh.length; hi++) {
+      if (hh[hi].rank > 1 && hh[hi].text && hh[hi].text.length > 200) {
+        hh[hi].text = hh[hi].text.slice(0, 200) + "…";
+        hh[hi].truncated = true;
+      }
+    }
+  }
+  delete slim.clean_text;
+  var slimJson = JSON.stringify(slim);
+  var srcBytes = result.clean_text ? new Blob([result.clean_text]).size : 0;
+  if (srcBytes > 0 && new Blob([slimJson]).size + srcBytes < 45000) {
+    slim.clean_text = result.clean_text;
+    slim.source_included = true;
+    slimJson = JSON.stringify(slim);
+  }
+  document.getElementById("resultSlim").value = slimJson;
+  document.getElementById("resultSrc").value = result.clean_text || "";
+  document.getElementById("resultMeta").value = JSON.stringify({ diag: diag, markdown: md, generated_at: new Date().toISOString() });
+  document.getElementById("summaryPanel").style.display = "block";
+}
+
+function buildMarkdown(result) {
+  var meta = result.meta, methods = result.methods, i, lines = [];
+  lines.push("## 分块召回对比（词法模拟）");
+  lines.push("- 正文 " + meta.text_chars + " 字（清洗后 " + meta.clean_chars + " 字）｜问题：" + (meta.question || "—"));
+  lines.push("- 分块 " + meta.chunk_size + "/" + meta.overlap + "｜相似度算法：" + meta.algo + "｜耗时 " + meta.ms + " ms");
+  lines.push("- 说明：分数为词法模拟（TF-IDF/BM25），非 bge-m3 向量，不可与真实向量检索的得分直接对比。");
+  lines.push("");
+  lines.push("| 方法 | 块数 | 平均长度 | 最短/最长 | Top1 | Top-K 均值 | Top1 命中片段 |");
+  lines.push("|---|---|---|---|---|---|---|");
+  for (i = 0; i < methods.length; i++) {
+    var m = methods[i];
+    var sn = m.hits.length ? m.hits[0].text.slice(0, 80).replace(/\s+/g, " ") + "…" : "—";
+    lines.push("| " + m.label + " (" + m.key + ") | " + m.chunk_count + " | " + m.avg_len + " | " +
+      m.min_len + "/" + m.max_len + " | " + fmtScore(m.top1, meta.algo) + " | " + fmtScore(m.topk_mean, meta.algo) + " | " + sn + " |");
+  }
+  lines.push("");
+  lines.push("### 诊断");
+  var sorted = methods.slice().sort(function (a, b) { return b.top1 - a.top1; });
+  if (sorted.length) {
+    lines.push("- 最优策略：" + sorted[0].label + "（Top1 " + fmtScore(sorted[0].top1, meta.algo) + "）");
+    if (sorted.length > 1) lines.push("- 次优：" + sorted[1].label + "（Top1 " + fmtScore(sorted[1].top1, meta.algo) + "）");
+  }
+  return lines.join("\n");
+}
+
+function cellInfo(bodyId) {
+  if (!lastResult) return null;
+  var p = bodyId.split("_"), m = lastResult.methods[parseInt(p[0], 10)], h = m && m.hits[parseInt(p[1], 10)];
+  return h ? { hit: h, method: m } : null;
+}
+
+function wire() {
+  var chips = document.getElementById("methodChips"), i, html = "";
+  for (i = 0; i < METHODS.length; i++) {
+    html += "<div class='chip on' data-method='" + METHODS[i].key + "'>" + esc(METHODS[i].label) + "</div>";
+  }
+  chips.innerHTML = html;
+
+  chips.addEventListener("click", function (e) {
+    var c = e.target.closest(".chip");
+    if (c) c.classList.toggle("on");
+  });
+
+  document.getElementById("srcChips").addEventListener("click", function (e) {
+    var c = e.target.closest(".chip");
+    if (!c) return;
+    var all = this.querySelectorAll(".chip");
+    for (var i = 0; i < all.length; i++) all[i].classList.remove("on");
+    c.classList.add("on");
+    var mode = c.getAttribute("data-src");
+    if (mode === "file") document.getElementById("fileInput").click();
+    if (mode === "dir") document.getElementById("dirInput").click();
+    if (mode === "sample") {
+      document.getElementById("src").value = SAMPLE_LONG_TEXT;
+      if (!document.getElementById("question").value) document.getElementById("question").value = "语义分块是怎么判断该在哪里断开的？";
+    }
+  });
+
+  document.getElementById("fileInput").addEventListener("change", function (e) {
+    var list = e.target.files || [], items = [];
+    for (var i = 0; i < list.length; i++) items.push({ path: list[i].name, file: list[i] });
+    loadFiles(items, "文件");
+  });
+
+  document.getElementById("dirInput").addEventListener("change", function (e) {
+    var list = e.target.files || [], items = [];
+    for (var i = 0; i < list.length; i++) {
+      var f = list[i];
+      items.push({ path: f.webkitRelativePath || f.name, file: f });
+    }
+    loadFiles(items, "目录");
+  });
+
+  document.getElementById("src").addEventListener("input", function () {
+    var el = document.getElementById("srcInfo");
+    if (el) el.innerHTML = "";
+  });
+
+  var srcEl = document.getElementById("src");
+  srcEl.addEventListener("dragover", function (e) { e.preventDefault(); });
+  srcEl.addEventListener("drop", function (e) {
+    e.preventDefault();
+    var dt = e.dataTransfer;
+    if (!dt) return;
+    var items = [];
+    if (dt.items && dt.items.length && dt.items[0].webkitGetAsEntry) {
+      var ps = [];
+      for (var i = 0; i < dt.items.length; i++) {
+        var en = dt.items[i].webkitGetAsEntry();
+        if (en) ps.push(walkEntry(en, ""));
+      }
+      Promise.all(ps).then(function (parts) {
+        var all = [];
+        for (var k = 0; k < parts.length; k++) all = all.concat(parts[k]);
+        loadFiles(all, "拖入");
+      });
+      return;
+    }
+    for (var j = 0; j < dt.files.length; j++) items.push({ path: dt.files[j].name, file: dt.files[j] });
+    loadFiles(items, "拖入");
+  });
+
+  document.getElementById("run").addEventListener("click", function () {
+    var btn = this; btn.disabled = true;
+    setTimeout(function () {
+      try { doRun(); } catch (err) {
+        document.getElementById("meta").innerHTML = "<span style='color:#ff8a8a'>出错：" + esc(err.message) + "</span>";
+      }
+      btn.disabled = false;
+    }, 10);
+  });
+
+  document.getElementById("grid").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-act]");
+    if (!b) return;
+    var id = b.getAttribute("data-body"), info = cellInfo(id);
+    if (!info) return;
+    if (b.getAttribute("data-act") === "toggle") {
+      var body = document.querySelector(".body[data-body='" + id + "']");
+      if (body) body.classList.toggle("collapsed");
+    } else if (b.getAttribute("data-act") === "copy") {
+      copyText(info.hit.text);
+    }
+  });
+
+  document.getElementById("copyMd").addEventListener("click", function () {
+    if (lastResult) copyText(buildMarkdown(lastResult));
+  });
+
+  document.getElementById("dlMd").addEventListener("click", function () {
+    if (!lastResult) return;
+    download("rag-chunk-compare.md", buildMarkdown(lastResult), "text/markdown;charset=utf-8");
+  });
+
+  document.getElementById("dlJson").addEventListener("click", function () {
+    if (!lastResult) return;
+    var o = JSON.parse(JSON.stringify(lastResult));
+    delete o.clean_text;
+    download("rag-chunk-compare.json", JSON.stringify(o, null, 2), "application/json;charset=utf-8");
+  });
+}
+
+function copyText(t) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t);
+      document.getElementById("status").innerHTML = "已复制到剪贴板";
+      return;
+    }
+  } catch (e) {}
+  var ta = document.createElement("textarea");
+  ta.value = t; document.body.appendChild(ta); ta.select();
+  try { document.execCommand("copy"); document.getElementById("status").innerHTML = "已复制到剪贴板"; }
+  catch (e) { document.getElementById("status").innerHTML = "复制失败，请手动选择文本"; }
+  document.body.removeChild(ta);
+}
+
+function download(name, content, mime) {
+  var blob = new Blob([content], { type: mime });
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 500);
+}
+
+/* ---- 批量读文件：单文件 / 多文件 / 整个目录 / 拖入文件夹 ---- */
+var MAX_FILES = 200, MAX_TOTAL_CHARS = 2000000;
+
+function isTextFile(name) { return /\.(txt|md|markdown|text)$/i.test(name || ""); }
+
+function readFileText(file) {
+  return new Promise(function (resolve) {
+    var r = new FileReader();
+    r.onload = function () { resolve(String(r.result || "")); };
+    r.onerror = function () { resolve(""); };
+    r.readAsText(file, "utf-8");
+  });
+}
+
+function walkEntry(entry, prefix) {
+  return new Promise(function (resolve) {
+    if (entry.isFile) {
+      entry.file(function (file) { resolve([{ path: prefix + entry.name, file: file }]); },
+                 function () { resolve([]); });
+      return;
+    }
+    if (!entry.isDirectory) { resolve([]); return; }
+    var acc = [], reader = entry.createReader();
+    function readBatch() {
+      reader.readEntries(function (entries) {
+        if (!entries.length) { resolve(acc); return; }
+        var ps = [];
+        for (var i = 0; i < entries.length; i++) ps.push(walkEntry(entries[i], prefix + entry.name + "/"));
+        Promise.all(ps).then(function (parts) {
+          for (var k = 0; k < parts.length; k++) acc = acc.concat(parts[k]);
+          readBatch();
+        });
+      }, function () { resolve(acc); });
+    }
+    readBatch();
+  });
+}
+
+function loadFiles(items, label) {
+  var all = items || [], kept = [], skippedExt = 0, i;
+  for (i = 0; i < all.length; i++) {
+    if (isTextFile(all[i].file.name)) kept.push(all[i]); else skippedExt++;
+  }
+  kept.sort(function (a, b) { return a.path < b.path ? -1 : (a.path > b.path ? 1 : 0); });
+  var skippedFiles = Math.max(0, kept.length - MAX_FILES);
+  var use = kept.slice(0, MAX_FILES);
+  if (!use.length) {
+    showSrcInfo({ count: 0, chars: 0, skippedExt: skippedExt, skippedFiles: skippedFiles, files: [], label: label });
+    return;
+  }
+  Promise.all(use.map(function (it) {
+    return readFileText(it.file).then(function (txt) { return { path: it.path, text: txt }; });
+  })).then(function (parts) {
+    var out = [], names = [], total = 0, truncated = 0, k, t;
+    for (k = 0; k < parts.length; k++) {
+      t = parts[k].text;
+      if (!t || !t.trim()) continue;
+      if (total + t.length > MAX_TOTAL_CHARS) {
+        truncated = MAX_TOTAL_CHARS - total;
+        t = t.slice(0, Math.max(0, truncated));
+        if (!t.trim()) break;
+      }
+      out.push(t);
+      names.push(parts[k].path);
+      total += t.length;
+    }
+    document.getElementById("src").value = out.join("\n\n");
+    loadedFiles = [];
+    for (k = 0; k < out.length; k++) loadedFiles.push({ path: names[k], clean: cleanBody(out[k]) });
+    showSrcInfo({ count: names.length, chars: total, skippedExt: skippedExt, skippedFiles: skippedFiles,
+                  skippedChars: truncated, files: names, label: label });
+  });
+}
+
+function showSrcInfo(info) {
+  var el = document.getElementById("srcInfo");
+  if (!el) return;
+  var bits = [];
+  if (info.count) bits.push("已加载 <b>" + info.count + "</b> 个文件，共 " + info.chars + " 字");
+  else bits.push("没有可用的 txt / md 文本文件");
+  if (info.skippedExt) bits.push("跳过非 txt/md 文件 " + info.skippedExt + " 个");
+  if (info.skippedFiles) bits.push("超出单次上限未读 " + info.skippedFiles + " 个");
+  if (info.skippedChars > 0) bits.push("超出字数上限截断 " + info.skippedChars + " 字");
+  var html = "<b>来源：" + esc(info.label) + "</b>｜" + bits.join("｜");
+  if (info.files && info.files.length) {
+    html += "<details style='margin-top:6px'><summary>文件清单（" + info.files.length + "）</summary>" +
+            "<div class='path'>" + info.files.map(function (x) { return esc(x); }).join("<br>") + "</div></details>";
+  }
+  el.innerHTML = html;
+}
+
+/* 把每个命中块归属到原始文件（目录/多文件导入时可用） */
+/* 把每个命中块归属到原始文件（目录/多文件导入时可用）
+ * 匹配前先去掉所有空白：语义分块会把段落换行压掉，直接按原文匹配会失配。 */
+function attachFiles(result, fileCleans) {
+  var files = fileCleans || loadedFiles;
+  if (!files.length || !result.clean_text) return result;
+  var corpus = result.clean_text, norm = "", i, c;
+  for (i = 0; i < corpus.length; i++) {
+    c = corpus.charAt(i);
+    if (!/\s/.test(c)) norm += c;
+  }
+  function squeeze(s) { return (s || "").replace(/\s+/g, ""); }
+  function locate(key, from) {
+    if (!key) return -1;
+    var at = norm.indexOf(key, from);
+    if (at < 0) at = norm.indexOf(key);
+    return at;
+  }
+  var ranges = [], cursor = 0;
+  for (i = 0; i < files.length; i++) {
+    var ftext = squeeze(files[i].clean);
+    if (!ftext) { ranges.push(null); continue; }
+    var at = locate(ftext.slice(0, 200), cursor);
+    if (at < 0) at = locate(ftext.slice(0, 60), cursor);
+    if (at < 0) { ranges.push(null); continue; }
+    ranges.push({ start: at, path: files[i].path });
+    cursor = at + ftext.length;
+  }
+  result.methods.forEach(function (m) {
+    var hits = m.hits.slice().sort(function (a, b) { return a.chunk_idx - b.chunk_idx; });
+    var cur = 0, r;
+    hits.forEach(function (h) {
+      var key = squeeze(h.text);
+      if (!key) return;
+      var probes = [key.slice(0, 60), key.slice(0, 30), key.slice(0, 15)];
+      var pos = -1, used = "", k;
+      for (k = 0; k < probes.length; k++) {
+        if (!probes[k]) continue;
+        pos = norm.indexOf(probes[k], cur);
+        if (pos >= 0) { used = probes[k]; break; }
+      }
+      if (pos < 0) return;
+      cur = pos + used.length;
+      var owner = null;
+      for (r = 0; r < ranges.length; r++) {
+        var rg = ranges[r];
+        if (rg && pos >= rg.start) owner = rg;
+      }
+      if (owner) h.file = owner.path;
+    });
+  });
+  return result;
+}
+
+function doRun() {
+  var src = document.getElementById("src").value,
+    q = document.getElementById("question").value,
+    size = parseInt(document.getElementById("chunkSize").value, 10) || 1000,
+    ov = parseInt(document.getElementById("overlap").value, 10);
+    if (isNaN(ov)) ov = 100;
+    topk = parseInt(document.getElementById("topk").value, 10) || 5,
+    algo = document.getElementById("algo").value,
+    pct = parseInt(document.getElementById("semPct").value, 10) || 85;
+    methods = [];
+  var chips = document.querySelectorAll("#methodChips .chip.on");
+  for (var i = 0; i < chips.length; i++) methods.push(chips[i].getAttribute("data-method"));
+  if (!src.trim()) { document.getElementById("meta").innerHTML = "<span style='color:#ff8a8a'>请先粘贴或选择文本</span>"; return; }
+  if (!methods.length) { document.getElementById("meta").innerHTML = "<span style='color:#ff8a8a'>至少选一个分块方法</span>"; return; }
+  var r = attachFiles(runCompare({ text: src, question: q, chunkSize: size, overlap: ov, topk: topk, algo: algo, semPct: pct, methods: methods }));
+  render(r);
+}
+
+/* 对外接口：Skill / 自动化可直接调用 */
+window.chunkCompare = {
+  run: function (opts) {
+    var r = runCompare(opts || {});
+    render(r);
+    return r;
+  },
+  last: function () { return lastResult; },
+  methods: METHODS
+};
+
+var SAMPLE_TEXT = [
+"# 文本分块实战笔记",
+"",
+"## 为什么分块决定了召回上限",
+"",
+"检索增强生成（RAG）的效果，第一步往往不是模型，而是切块。向量模型把一段文字压成一个向量，两个语义相近的句子会落在相近的位置；块太大，一条向量要同时表达多个主题，主题被稀释；块太小，句子失去上下文，单独看没有信息量。所以分块不是预处理细节，而是决定召回天花板的一步。",
+"",
+"## 固定长度分块",
+"",
+"最朴素的做法是按固定字符数切，比如每 1000 字一块。它的优点是可预测、可并行、不依赖任何语义判断，缺点同样明显：块边界可能正好落在一句话中间，把一个完整的意思劈成两半，后一半的块缺少主语，读起来莫名其妙。相邻块之间加一段重叠可以缓解这个问题，但重叠长度又成了新的拍脑袋参数。",
+"",
+"## 滑动窗口分块",
+"",
+"滑动窗口以固定的步长在文本上滑动，每一块都覆盖 size 个字符，相邻块之间保留 overlap 个字符的重叠。它保证任意一段连续文本都能被完整覆盖，代价是块的数量和冗余度同步上升。检索时，排在最前面的那段话可能在三个块里都出现，看起来是三份证据，其实是一份。",
+"",
+"## 递归字符分块",
+"",
+"递归字符分块先用大的分隔符切，比如段落；切不动了就降级到换行、句号、逗号、空格，一级一级往下退，直到每块都小于目标长度。它的好处是块边界天然落在语义边界附近，这是纯工程做法里性价比最高的一种。",
+"",
+"## 语义分块",
+"",
+"语义分块先把正文切成小片段，逐对计算相邻片段的向量相似度，把相似度明显下降的位置当成断点，在这些断点处合并成块。它试图让每一块对应一个完整的主题，代价是要额外跑一遍向量化，块大小也不再可控，需要再用一次切分把过长的块修整一下。语义分块的本质，是让块边界和语义边界重合。",
+"",
+"## 结构化分块",
+"",
+"如果原始文档本身就有标题层级，MarkdownHeaderTextSplitter 这类工具会直接按标题切，并把标题路径记在块里。检索的时候可以把命中的标题路径一起返回，用户一眼就知道这段话出自哪一节。对于 FAQ、课程大纲、产品文档这类结构清晰的语料，结构化分块的效果通常明显好过纯长度切分。",
+"",
+"## 怎么选",
+"",
+"没有普适答案。经验上有几条：一是先用基线方案跑通全链路，别在分块上过度打磨；二是先看真实的问题分布，如果问题大多是照着原文找答案，结构化分块会明显占优；三是长文档、跨段落的论述更适合滑动窗口加重叠；四是无论选哪种，都要保证块里带上足够上下文，比如标题、所属章节、文档标题，否则召回回来也拼不成完整答案。",
+"",
+"最后提醒一句，分块参数要和向量模型一起看。模型的最大输入长度决定了块长的上限，块太长会被截断，截断掉的部分既浪费了嵌入算力，又在检索时制造噪声。分块、重叠、模型截断，这三件事要一起定。",
+""]
+.join("\n");
+
+var SAMPLE_LONG_TEXT = [
+"# RAG 分块与召回实战笔记",
+"",
+"## 一、先想清楚：召回决定上限",
+"",
+"在检索增强生成这套链路里，模型负责把话说得通顺，检索负责把话说得对。一个再强的模型，如果召回的片段本身不含答案，那它只能编。而检索的表现，几乎完全取决于两件事：切出来的块长什么样，以及拿这个问题去比对这些块时用的是什么样的相似度。分块不是预处理环节的边角料，它直接定义了模型能看见的世界边界。",
+"块里有什么，模型就能答出什么；块里没有的东西，再多轮检索也补不回来。所以做这套系统的第一步，往往不是调模型、不是写提示词，而是先把语料切一遍，看看切出来的东西自己读不读得懂。",
+"",
+"## 二、块太大与块太小各自的代价",
+"",
+"块太大，一个向量要同时表达好几个主题，主题被摊薄。检索时它可能对任何主题都有点像，但谁也不像，结果排在中游，永远进不了前几名。块太小则相反：上下文被切碎，句子缺主语、缺指代，单独看没有信息量，拼回去又需要额外的组装逻辑。检索时它可能因为某个词恰好出现而排得很高，但召回的内容对回答问题其实没用。",
+"经验区间是一百到一千字之间，具体取决于提问方式。照着原文找答案的提问，块可以小一点；需要综合归纳的提问，块要大一点，最好带上所在章节的标题和上下文。重叠则是另一条独立的旋钮：重叠太小，切口处的信息会永久丢失；重叠太大，索引膨胀、召回结果里出现大量重复证据，看起来是三条线索，其实是一条。",
+"",
+"## 三、固定长度分块：最朴素，也最常用",
+"",
+"最朴素的做法是按固定字符数切，比如每块一千字，块间重叠一百字。它的优点是可预测、可并行、不依赖任何语义判断，产出稳定，线上出问题时容易复现。缺点同样明显：块边界可能正好落在一句话中间，把一个完整的意思劈成两半，后半块的句子缺头缺尾，读起来莫名其妙。",
+"当中文的标点分布比较均匀时，固定长度分块的边界落在句号附近的概率并不高，实测下来大约只有两成左右。也就是说，绝大多数块的末尾和开头都不是完整的句子，需要靠重叠去兜住丢失的语义。",
+"",
+"## 四、滑动窗口分块：用冗余换完整",
+"",
+"滑动窗口以固定步长在文本上滑动，每一块覆盖设定长度的字符，相邻块之间保留一段重叠。它保证任意一段连续文本都能被完整覆盖，代价是块的数量和冗余度同步上升。",
+"滑动窗口还有一个容易被忽略的问题：检索排名靠前的几段话，可能同时出现在三个块里。这在展示召回结果时会造成证据冗余，看起来模型找到了三条互相印证的线索，实际上只是同一句话被切了三份。评估召回质量时，要区分这种重复命中和真正的多源命中。",
+"",
+"## 五、递归字符分块：工程上的性价比之王",
+"",
+"递归字符分块先用大的分隔符切，比如空行，也就是段落；切不动了就降级到换行、句号、逗号、空格，一级一级往下退，直到每块都小于目标长度。它的好处是块边界天然落在语义边界附近，这是纯工程做法里性价比最高的一种。",
+"降级顺序的选择很关键。如果先按空格切，中文文本会被切得支离破碎，因为中文的词和句之间没有空格；先按段落和句号切，中文和英文的表现就都还不错。这也是为什么很多分块库的默认分隔符列表，把段落和句号排在空格前面。",
+"",
+"## 六、语义分块：让边界和语义重合",
+"",
+"语义分块的思路是：先不按长度切，而是把正文切成小片段，逐对计算相邻片段的向量相似度，把相似度明显下降的位置当成断点，在这些断点处合并成块。它试图让每一块对应一个完整的主题，代价是要额外跑一遍向量化，块大小也不再完全可控，需要再用一次切分把过长的块修整一下。",
+"断点怎么找是这门手艺的核心。最常见的做法是取所有相邻片段距离的某个分位数，比如百分之八十五，把距离大于这个值的那些位置当作断点。分位数调高，断点变少，块变长；调低则相反。实践中百分之八十五到九十是一个比较稳的起点。",
+"语义分块还有一层隐含要求：片段要够长。如果片段只有几十个字，向量之间的差异会被噪声淹没，相似度分布失去区分度。常见做法是先把句子贪心合并到两百多字，再去做相似度计算。",
+"",
+"## 七、结构化分块：文档本来就有结构的话",
+"",
+"如果原始文档本身带标题层级，按标题切是最省事也最有效的做法。切分的时候顺手把标题路径记在块里，检索命中时一并返回，用户一眼就知道这段话出自哪一节，模型也能利用这个上下文。",
+"对于常见问题文档、课程大纲、产品说明这类结构清晰的语料，结构化分块的效果通常明显好过纯长度切分。反过来说，如果语料本身是流水账、没有层级，结构化切分就退化成按段落切，还得靠长度上限兜底。",
+"",
+"## 八、召回不止一种：多路并行",
+"",
+"真实系统里很少只用一个召回方式。常见组合是三到四路并行：稠密向量召回负责语义相近但用词不同的内容，关键词或 BM25 召回负责专有名词、型号、缩写这类字面精确匹配的问题，再加一路按元数据过滤，比如时间、分类、权限。三路结果合并去重之后一起送进模型。",
+"并行召回的价值在于取长补短。用户问某个产品的具体型号时，关键词检索几乎总能命中，而向量检索反而可能因为型号在语料里只出现一次、向量没有代表性而漏掉。反过来，用户换一种说法提问时，通常只有向量召回能接住。",
+"",
+"## 九、怎么评估：别只看命中率",
+"",
+"最粗的指标是命中率：正确答案所在的块，有没有出现在召回结果里。这个指标有用但不够，因为排在第一和排在第十，对生成质量的影响完全不同。",
+"更细一点的指标是平均倒数排名，把正确答案块的位置倒数求平均，位置越靠前分越高。还有归一化折扣累积增益，考虑多个相关块同时出现在前列的情况。最后还要看召回块里有多少是重复的、有多少是真正相关的，这需要人工标注一小批问答对。",
+"",
+"## 十、上线前要检查的六件事",
+"",
+"第一，块长上限要和嵌入模型的最大输入长度对齐，超出的部分会被静默截断，既浪费算力又在召回时制造噪声。第二，块里必须带上足够的定位信息，比如文档标题、章节标题，否则召回回来也拼不成完整答案。第三，同一份文档重复收录要幂等，否则索引里会有多份一模一样的块。",
+"第四，噪声块要过滤，太短或者有效字符占比过低的块，在稠密检索里很容易虚高得分，把真正相关的块挤下去。第五，要有一条从命中块回到原文的路径，能定位到具体位置，否则出了问题没法核查。第六，整条链路要有耗时和成本的监控，分块和向量化是最容易成为瓶颈的两步。",
+"",
+"## 结语",
+"",
+"分块没有普适答案，但有清晰的判断顺序：先用最朴素的方案把链路跑通，把召回、生成、评估三段都接上；然后拿真实的问题分布去测，看看哪一类问题召不回来；最后才针对这些问题去调分块参数。先跑通再优化，比一开始就精雕细琢切块策略要划算得多。",
+"毕竟，分块参数要和嵌入模型一起看。模型的最大输入长度决定了块长的上限，块太长会被截断；切得太碎，前后文断裂，模型看到的只是碎片。分块、重叠、截断这三件事，永远要放在一起定。",
+].join("\n");
+
+
+wire();
+</script>
+</body>
+</html>
